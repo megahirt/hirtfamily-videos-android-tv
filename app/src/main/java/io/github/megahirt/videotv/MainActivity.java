@@ -1,4 +1,4 @@
-package net.hirtfamily.videotv;
+package io.github.megahirt.videotv;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private WebChromeClient.CustomViewCallback customViewCallback;
     private String navScript;
     private String siteHost;
+    private String siteDomain;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -45,8 +46,10 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        String siteUrl = getString(R.string.site_url);
+        // Set at build time from the SITE_URL secret; see README.
+        String siteUrl = BuildConfig.SITE_URL;
         siteHost = Uri.parse(siteUrl).getHost();
+        siteDomain = parentDomain(siteHost);
         navScript = readAsset("tv-nav.js");
 
         root = new FrameLayout(this);
@@ -73,7 +76,7 @@ public class MainActivity extends Activity {
                 String host = uri.getHost();
                 // Stay inside the app for the video site (and its subdomains).
                 if (host != null && siteHost != null
-                        && (host.equals(siteHost) || host.endsWith(".hirtfamily.net"))) {
+                        && (host.equals(siteHost) || (siteDomain != null && host.endsWith(siteDomain)))) {
                     return false;
                 }
                 // Anything else: let Android decide (or ignore if nothing can open it).
@@ -207,6 +210,13 @@ public class MainActivity extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** ".example.com" for "video.example.com"; ".example.com" for "example.com". */
+    private static String parentDomain(String host) {
+        if (host == null) return null;
+        int first = host.indexOf('.');
+        return first != host.lastIndexOf('.') ? host.substring(first) : "." + host;
     }
 
     private static boolean isPlayerKey(int code) {

@@ -12,6 +12,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - run: gradle assembleRelease
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: HirtVideosTV-apk

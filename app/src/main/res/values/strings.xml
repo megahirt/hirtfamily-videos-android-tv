@@ -1,5 +1,3 @@
 <resources>
     <string name="app_name">Hirt Videos</string>
-    <!-- Change this to point the app at a different site. -->
-    <string name="site_url">https://video.hirtfamily.net/</string>
 </resources>
