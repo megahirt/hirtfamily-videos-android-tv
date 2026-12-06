@@ -18,3 +18,29 @@ jobs:
         with:
           name: HirtVideosTV-apk
           path: app/build/outputs/apk/release/*.apk
+
+  # Drives the real gallery with tv-nav.js injected, pressing remote keys.
+  nav-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { repository: megahirt/yt-gallery, path: yt-gallery }
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - name: Build the gallery with its sample library
+        working-directory: yt-gallery/gallery
+        run: |
+          npm ci --no-audit --no-fund
+          npm run sample-data
+          VITE_VIDEOS_PATH=sample/videos.json npx vite build
+      - name: Install Playwright
+        working-directory: tests
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run the remote-control tests
+        run: |
+          (cd yt-gallery/gallery && npx vite preview --port 4173 --strictPort &)
+          for i in $(seq 1 30); do curl -s -o /dev/null http://localhost:4173 && break; sleep 1; done
+          node tests/tv-nav.test.js app/src/main/assets/tv-nav.js http://localhost:4173
