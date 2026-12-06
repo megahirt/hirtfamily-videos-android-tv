@@ -16,6 +16,11 @@ It shows up on the TV home screen with a banner like any other app.
 All of this comes from `app/src/main/assets/tv-nav.js`, which the app injects into every page, so the website
 doesn't need any changes. (The same file can also be added to the site with a `<script>` tag.)
 
+The site ([megahirt/yt-gallery](https://github.com/megahirt/yt-gallery)) plays videos in an embedded YouTube
+player. `tv-nav.js` turns on YouTube's iframe API for it (`enablejsapi=1`) and sends it play, pause and seek
+commands with `postMessage`. Pressing OK on a video's thumbnail starts it full screen; Back leaves full screen,
+and the app also leaves full screen when the video ends.
+
 ## Site URL
 
 The app needs the site's address when it is built. It is read from, in order:
@@ -38,6 +43,30 @@ workflow (`.github/workflows/build.yml`) builds it automatically, using the `SIT
 run's **Artifacts** on the Actions tab.
 
 The APK is signed with a debug key, so it can be sideloaded as-is.
+
+## Testing
+
+**Automated (every push).** The `nav-test` job in `.github/workflows/build.yml` builds the real gallery with its
+sample library, opens it in headless Chromium at two TV screen sizes, injects `tv-nav.js` and presses remote keys.
+It checks focus movement, the sidebar, the search box, opening a video, full screen, play/pause/seek commands to
+the player, and Back. YouTube is replaced by a stand-in, so it doesn't test the real YouTube player or Android's
+WebView. To run it yourself:
+
+```
+git clone https://github.com/megahirt/yt-gallery
+(cd yt-gallery/gallery && npm ci && npm run sample-data && VITE_VIDEOS_PATH=sample/videos.json npx vite build && npx vite preview --port 4173 &)
+(cd tests && npm install && npx playwright install chromium)
+node tests/tv-nav.test.js app/src/main/assets/tv-nav.js http://localhost:4173
+```
+
+**On an Android TV emulator (Mac, Windows or Linux).** This is the real test of the app itself.
+
+1. Install [Android Studio](https://developer.android.com/studio).
+2. Tools → Device Manager → Create Virtual Device → **TV** → *Television (1080p)* → a recent system image
+   (API 34, "Android TV" with Google APIs; on an Apple-silicon Mac pick the arm64 image).
+3. Start it, then drag the APK (from the Actions run's **Artifacts**) onto the emulator window to install it.
+4. The keyboard arrows and Enter act as the D-pad; Esc is Back. The emulator's **⋯ (Extended controls) →
+   Directional pad** has Back, Home and the media keys.
 
 ## Install on the TV
 

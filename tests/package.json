@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Remote-control tests for tv-nav.js",
+  "devDependencies": {
+    "playwright": "^1.56.0"
+  }
+}
