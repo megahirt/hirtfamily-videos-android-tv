@@ -12,6 +12,9 @@ It shows up on the TV home screen with a banner like any other app.
 | OK (center) | Open the highlighted item | Play / pause |
 | Play/Pause, FF, Rewind | Control the playing video | Same |
 | Back | Go back a page; exits the app from the home page | Leave full screen |
+| Mic / "Search by voice" button | Say what to look for; shows the results | n/a |
+
+**Voice search.** On the TV home page, the "Search by voice" button opens Android's speech recognizer and shows the results for what you say. It only appears if the TV has a speech recognizer installed.
 
 All of this comes from `app/src/main/assets/tv-nav.js`, which the app injects into every page, so the website
 doesn't need any changes. (The same file can also be added to the site with a `<script>` tag.)
