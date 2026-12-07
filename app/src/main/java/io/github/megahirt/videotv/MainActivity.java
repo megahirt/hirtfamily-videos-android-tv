@@ -30,8 +30,8 @@ import org.json.JSONObject;
  * Full-screen WebView for the family video site, tuned for a TV remote.
  *
  * - Injects assets/tv-nav.js into every page, which adds D-pad (arrow key)
- *   navigation, a big focus highlight, and player shortcuts. The website
- *   itself doesn't need to change.
+ *   navigation, a big focus highlight, and player shortcuts. The site
+ *   switches to a TV layout when it sees the HirtVideosTV user agent.
  * - Handles full-screen video and forwards remote buttons to the player.
  * - Back: leaves full screen, then goes back a page, then exits the app.
  */
