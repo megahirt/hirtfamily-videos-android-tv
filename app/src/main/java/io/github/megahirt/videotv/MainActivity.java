@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        // Identify as a TV so the site could tailor itself later if you want.
+        // Identify as a TV: the site looks for this marker and switches to TV mode.
         s.setUserAgentString(s.getUserAgentString() + " HirtVideosTV/1.0");
 
         webView.setWebViewClient(new WebViewClient() {

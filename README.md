@@ -6,7 +6,7 @@ It shows up on the TV home screen with a banner like any other app.
 
 ## What the remote does
 
-| Button | On the video list | While a video is selected / full screen |
+| Button | On the video list | While a video is selected / full screen (laptop-style site) |
 |---|---|---|
 | Arrows | Move the yellow highlight between videos, links and buttons | Left/Right skip 10 s |
 | OK (center) | Open the highlighted item | Play / pause |
@@ -16,12 +16,14 @@ It shows up on the TV home screen with a banner like any other app.
 
 **Voice search.** On the TV home page, the "Search by voice" button opens Android's speech recognizer and shows the results for what you say. It only appears if the TV has a speech recognizer installed. The remote's own mic button isn't used by the app; it opens Google Assistant instead.
 
-All of this comes from `app/src/main/assets/tv-nav.js`, which the app injects into every page, so the website
-doesn't need any changes. (The same file can also be added to the site with a `<script>` tag.)
+All of this comes from `app/src/main/assets/tv-nav.js`, which the app injects into every page.
+(The same file can also be added to the site with a `<script>` tag.)
+
+**TV mode.** The app adds `HirtVideosTV` to its user agent. When the site sees it, it sets `data-tv` on `<html>` and shows a TV layout. The app then doesn't force full screen: the site plays the video, fills the screen after 5 seconds, shows the details on pause, and Back returns to the grid. The table above, with OK starting full screen and Back leaving it, is how the app works on the laptop-style site.
 
 The site ([megahirt/yt-gallery](https://github.com/megahirt/yt-gallery)) plays videos in an embedded YouTube
 player. `tv-nav.js` turns on YouTube's iframe API for it (`enablejsapi=1`) and sends it play, pause and seek
-commands with `postMessage`. Pressing OK on a video's thumbnail starts it full screen; Back leaves full screen,
+commands with `postMessage`. On the laptop-style site, pressing OK on a video's thumbnail starts it full screen; Back leaves full screen,
 and the app also leaves full screen when the video ends.
 
 ## Site URL
