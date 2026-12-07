@@ -59,9 +59,25 @@
   // ---------- Moving focus ----------
   function center(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
+  // The TV-mode gallery sets data-tv-<direction>="<css selector>" on things
+  // whose neighbour spatial navigation would get wrong (a card's year, a
+  // year's first card). It wins when it matches something visible.
+  function override(cur, dir) {
+    var sel = cur.getAttribute('data-tv-' + dir);
+    if (!sel) return null;
+    try {
+      var el = document.querySelector(sel);
+      return el && visible(el) ? el : null;
+    } catch (_) { return null; }
+  }
+
+  function tvMode() { return document.documentElement.hasAttribute('data-tv'); }
+
   function best(dir) {
     var cur = document.activeElement;
     if (!cur || cur === document.body || !visible(cur)) return firstVisible();
+    var forced = override(cur, dir);
+    if (forced) return forced;
     var a = cur.getBoundingClientRect(), ac = center(a);
     var win = null, winScore = Infinity;
     candidates().forEach(function (el) {
@@ -153,7 +169,7 @@
 
       // Pressing OK on the thumbnail starts the player: go straight to full
       // screen while that key press still counts as a user action.
-      if (Date.now() - lastEnter < 4000 && f.requestFullscreen) {
+      if (!tvMode() && Date.now() - lastEnter < 4000 && f.requestFullscreen) {
         f.requestFullscreen().catch(function () {});
       }
     }
@@ -182,7 +198,7 @@
       yt.state = info.playerState;
       if (!yt.at) yt.at = Date.now();
       // Leave full screen when the video ends.
-      if (yt.state === 0 && fullscreenEl()) exitFullscreen();
+      if (yt.state === 0 && !tvMode() && fullscreenEl()) exitFullscreen();
     }
   });
 

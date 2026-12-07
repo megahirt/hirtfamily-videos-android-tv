@@ -170,6 +170,72 @@ async function load(page, path) {
     await page.close();
   }
 
+  // ---------- TV mode (?tv=1) ----------
+  {
+    console.log('\n=== TV mode at 1280x720 ===');
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route(/youtube(-nocookie)?\.com\/embed\//, (r) => r.fulfill({ contentType: 'text/html', body: FAKE_YT }));
+
+    await load(page, '/?tv=1');
+    const info = () => page.evaluate(() => {
+      const el = document.activeElement;
+      return { tv: !!(el && el.classList && el.classList.contains('tv-card')),
+               year: el && el.classList && el.classList.contains('tv-year') ? el.dataset.year : null,
+               cls: el ? el.className : '', id: el && el.dataset ? el.dataset.id : null };
+    });
+
+    let f = await info();
+    check('TV: initial focus is a video card', f.tv, String(f.cls).slice(0, 40));
+
+    // First card of the second year section.
+    const years = await page.$$eval('button.tv-year', (bs) => bs.map((b) => b.dataset.year));
+    const y2 = years[1];
+    const firstOfY2 = await page.$eval('button.tv-year[data-year="' + y2 + '"]', (b) => b.dataset.tvRight);
+    await page.focus(firstOfY2);
+    await page.waitForTimeout(300);
+    await press(page, 'ArrowLeft');
+    f = await info();
+    check('TV: Left from the first column lands on that card\'s year', f.year === y2, 'want ' + y2 + ', got ' + f.year);
+
+    await press(page, 'ArrowDown');
+    await page.waitForTimeout(600);
+    const nxt = await page.evaluate(() => {
+      const el = document.activeElement;
+      const h = el.dataset.year && document.getElementById('tv-year-' + el.dataset.year);
+      return { year: el.dataset.year, top: h ? h.getBoundingClientRect().top : null };
+    });
+    check('TV: Down in the strip moves to the next year and scrolls', nxt.year === years[2] && nxt.top !== null && nxt.top < 200, JSON.stringify(nxt) + ' want ' + years[2]);
+
+    await press(page, 'ArrowRight');
+    f = await info();
+    const expectId = await page.$eval('button.tv-year[data-year="' + years[2] + '"]', (b) => document.querySelector(b.dataset.tvRight).dataset.id);
+    check('TV: Right from a year lands on its first video', f.tv && f.id === expectId, f.id + ' want ' + expectId);
+
+    const openedId = f.id;
+    await press(page, 'Enter');
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => ({ fs: document.fullscreenElement, wrap: document.activeElement.classList.contains('tv-player') }));
+    check('TV: OK opens the video page and does not go full screen', page.url().includes('/video/') && st.fs === null && st.wrap, page.url().replace(BASE, '') + ' fs=' + st.fs + ' wrap=' + st.wrap);
+
+    await press(page, 'Enter');
+    await page.waitForTimeout(400);
+    const frame = page.frames().find((fr) => /embed/.test(fr.url()));
+    const cmds = frame ? await frame.evaluate(() => window.cmds) : [];
+    check('TV: OK on the player pauses', cmds.indexOf('pauseVideo') >= 0, cmds.join(', '));
+
+    const handled = await page.evaluate(() => window.__tvBack());
+    check('TV: Back goes back to the grid', handled === false);
+    await page.goBack();
+    await page.waitForTimeout(900);
+    f = await info();
+    check('TV: Back refocuses the card that was opened', f.tv && f.id === openedId, f.id + ' want ' + openedId);
+
+    check('TV: no page errors', errors.length === 0, errors.join(' | '));
+    await page.close();
+  }
+
   await browser.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
   process.exit(failures ? 1 : 0);

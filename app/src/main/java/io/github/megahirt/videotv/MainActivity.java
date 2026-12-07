@@ -6,10 +6,12 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -20,17 +22,22 @@ import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+
+import org.json.JSONObject;
 
 /**
  * Full-screen WebView for the family video site, tuned for a TV remote.
  *
  * - Injects assets/tv-nav.js into every page, which adds D-pad (arrow key)
- *   navigation, a big focus highlight, and player shortcuts. The website
- *   itself doesn't need to change.
+ *   navigation, a big focus highlight, and player shortcuts. The site
+ *   switches to a TV layout when it sees the HirtVideosTV user agent.
  * - Handles full-screen video and forwards remote buttons to the player.
  * - Back: leaves full screen, then goes back a page, then exits the app.
  */
 public class MainActivity extends Activity {
+
+    private static final int REQ_VOICE = 1001;
 
     private WebView webView;
     private FrameLayout root;
@@ -66,7 +73,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
-        // Identify as a TV so the site could tailor itself later if you want.
+        // Identify as a TV: the site looks for this marker and switches to TV mode.
         s.setUserAgentString(s.getUserAgentString() + " HirtVideosTV/1.0");
 
         webView.setWebViewClient(new WebViewClient() {
@@ -113,12 +120,40 @@ public class MainActivity extends Activity {
             }
         });
 
+        // Offer voice search to the site only when a speech recognizer exists.
+        if (new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(getPackageManager()) != null) {
+            webView.addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public void voiceSearch() {
+                    runOnUiThread(() -> startVoiceSearch());
+                }
+            }, "HirtTV");
+        }
+
         webView.requestFocus();
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState);
         } else {
             webView.loadUrl(siteUrl);
         }
+    }
+
+    private void startVoiceSearch() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Search videos");
+        try {
+            startActivityForResult(intent, REQ_VOICE);
+        } catch (Exception ignored) { }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_VOICE || resultCode != RESULT_OK || data == null) return;
+        ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (results == null || results.isEmpty()) return;
+        js("window.__tvVoiceResult && window.__tvVoiceResult(" + JSONObject.quote(results.get(0)) + ")");
     }
 
     private void injectNav() {
