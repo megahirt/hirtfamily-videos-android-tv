@@ -85,7 +85,7 @@ node tests/tv-nav.test.js app/src/main/assets/tv-nav.js http://localhost:4173
 
 - Site URL: see **Site URL** above
 - App name: `app/src/main/res/values/strings.xml`
-- Home-screen banner: `app/src/main/res/drawable/banner.xml` (or drop in a 320×180 `drawable-xhdpi/banner.png`)
+- Home-screen banner and app icon: `app/src/main/res/drawable-xhdpi/` and `drawable-xxxhdpi/` (`banner.png` is 320×180 dp, `icon.png` is 108 dp)
 - Focus highlight color, skip length, etc.: top of `tv-nav.js`
 - The app adds `HirtVideosTV/1.0` to its user agent, so the site can detect the TV and switch to larger
   thumbnails or fonts if you want.
