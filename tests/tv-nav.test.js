@@ -187,7 +187,9 @@ async function load(page, path) {
     });
 
     let f = await info();
-    check('TV: initial focus is a video card', f.tv, String(f.cls).slice(0, 40));
+    // The newer site opens on its "Remember this?" memory; older ones on a card.
+    const startsOk = f.tv || String(f.cls).includes('tv-memory-main');
+    check('TV: initial focus is a video card or the memory', startsOk, String(f.cls).slice(0, 40));
 
     // First card of the second year section.
     const years = await page.$$eval('button.tv-year', (bs) => bs.map((b) => b.dataset.year));
