@@ -1,12 +1,20 @@
 package io.github.megahirt.videotv;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,6 +26,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -38,11 +47,18 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 
     private static final int REQ_VOICE = 1001;
+    private static final int REQ_MICROPHONE = 1002;
+    /** Listening ends by itself, but not if Google's service never answers. */
+    private static final int VOICE_TIMEOUT_MS = 15000;
+    private static final int VOICE_MESSAGE_MS = 2500;
 
     private WebView webView;
     private FrameLayout root;
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
+    private SpeechRecognizer recognizer;
+    private TextView voiceBox;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private String navScript;
     private String siteHost;
     private String siteDomain;
@@ -139,6 +155,119 @@ public class MainActivity extends Activity {
     }
 
     private void startVoiceSearch() {
+        // On Android 10 (a Sony BRAVIA) Google's voice window hears the words but
+        // stays open without giving them back, so there the app listens itself.
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && SpeechRecognizer.isRecognitionAvailable(this)) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                listen();
+            } else {
+                requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MICROPHONE);
+            }
+            return;
+        }
+        askVoiceWindow();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode != REQ_MICROPHONE) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) listen();
+        else askVoiceWindow();
+    }
+
+    private void listen() {
+        stopListening();
+        voiceBox = new TextView(this);
+        voiceBox.setTextColor(Color.WHITE);
+        voiceBox.setBackgroundColor(0xE62F2A26);
+        voiceBox.setTextSize(28);
+        voiceBox.setGravity(Gravity.CENTER);
+        voiceBox.setPadding(60, 50, 60, 50);
+        voiceBox.setText("Getting ready…");
+        root.addView(voiceBox, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            private String heard = "";
+
+            private String best(Bundle bundle) {
+                ArrayList<String> found = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                return found == null || found.isEmpty() ? "" : found.get(0).trim();
+            }
+
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                if (voiceBox != null) voiceBox.setText("Say what to look for");
+            }
+
+            @Override
+            public void onPartialResults(Bundle partial) {
+                String text = best(partial);
+                if (text.isEmpty() || voiceBox == null) return;
+                heard = text;
+                voiceBox.setText(text);
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                String text = best(results);
+                finish(text.isEmpty() ? heard : text, 0);
+            }
+
+            @Override
+            public void onError(int error) {
+                android.util.Log.w("HirtVideosTV", "voice search error " + error);
+                finish(heard, error);
+            }
+
+            private void finish(String text, int error) {
+                if (text.isEmpty()) {
+                    endVoice(error == 0 || error == SpeechRecognizer.ERROR_NO_MATCH
+                            || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                            ? "Didn’t catch that. Try again." : "Voice search isn’t working (" + error + ").");
+                    return;
+                }
+                stopListening();
+                searchFor(text);
+            }
+
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float rms) { }
+            @Override public void onBufferReceived(byte[] buffer) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onEvent(int type, Bundle params) { }
+        });
+
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        recognizer.startListening(intent);
+        handler.postDelayed(() -> endVoice("Voice search didn’t answer. Try again."), VOICE_TIMEOUT_MS);
+    }
+
+    /** Stop listening, and show why for a moment. */
+    private void endVoice(String message) {
+        handler.removeCallbacksAndMessages(null);
+        if (recognizer != null) recognizer.destroy();
+        recognizer = null;
+        if (voiceBox == null) return;
+        voiceBox.setText(message);
+        handler.postDelayed(this::stopListening, VOICE_MESSAGE_MS);
+    }
+
+    private void stopListening() {
+        handler.removeCallbacksAndMessages(null);
+        if (recognizer != null) recognizer.destroy();
+        recognizer = null;
+        if (voiceBox != null) root.removeView(voiceBox);
+        voiceBox = null;
+    }
+
+    /** Google's voice window, which answers in onActivityResult. */
+    private void askVoiceWindow() {
         Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Search videos");
@@ -153,7 +282,11 @@ public class MainActivity extends Activity {
         if (requestCode != REQ_VOICE || resultCode != RESULT_OK || data == null) return;
         ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (results == null || results.isEmpty()) return;
-        js("window.__tvVoiceResult && window.__tvVoiceResult(" + JSONObject.quote(results.get(0)) + ")");
+        searchFor(results.get(0));
+    }
+
+    private void searchFor(String text) {
+        js("window.__tvVoiceResult && window.__tvVoiceResult(" + JSONObject.quote(text) + ")");
     }
 
     private void injectNav() {
@@ -178,6 +311,12 @@ public class MainActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
+
+        // Back while listening only stops that.
+        if (voiceBox != null && code == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) stopListening();
+            return true;
+        }
 
         // While a video is full screen, key events go to the native video view,
         // not the page, so translate the remote buttons into player actions here.
@@ -265,6 +404,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        stopListening();
         // Pause playback when the user presses Home or the TV switches inputs.
         js("document.querySelectorAll('video').forEach(function(v){v.pause()})");
         webView.onPause();
